@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Deriv Signal AI</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131f31;--muted:#9aabc2;--line:#26364d;--green:#31d69a;--red:#ff647c;--yellow:#f4c96b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:760px;margin:auto;padding:18px 15px 38px}
+header{display:flex;align-items:center;justify-content:space-between;margin:8px 0 20px}
+.brand{font-size:20px;font-weight:800;letter-spacing:.3px}.brand span{color:var(--green)}
+.pill{border:1px solid var(--line);border-radius:30px;padding:7px 11px;color:var(--muted);font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0}
+.label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.price{font-size:34px;font-weight:750;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.status{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--yellow);display:inline-block}
+.signal{font-size:30px;font-weight:850;margin:8px 0 3px}
+.signal.buy{color:var(--green)}.signal.sell{color:var(--red)}.signal.wait{color:var(--yellow)}
+.sub{color:var(--muted);font-size:13px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.metric{background:#0d1727;border-radius:13px;padding:12px}
+.metric strong{display:block;font-size:18px;margin-top:5px}
+button,select{font:inherit;color:#fff;background:#1b2a40;border:1px solid #344761;border-radius:12px;padding:11px}
+button{cursor:pointer}button.primary{background:#147b62;border:0;font-weight:700}
+button:disabled{opacity:.5}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+ul{padding-left:18px;color:var(--muted);line-height:1.7}
+#history{max-height:230px;overflow:auto}
+.history-item{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+footer{color:var(--muted);font-size:11px;line-height:1.55;padding:12px 3px}
+canvas{width:100%;height:150px;display:block}
+@media(min-width:600px){.grid{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">DERIV <span>SIGNAL AI</span></div><div class="pill">SIGNALS ONLY · NO TRADING</div></header>
+
+<section class="card">
+ <div class="row"><div class="label">Market monitor</div><div class="status"><i class="dot" id="dot"></i><span id="connection">Connecting…</span></div></div>
+ <div class="row" style="margin-top:10px"><div><div class="label">Volatility 25 Index</div><div class="price" id="price">—</div></div><div class="pill" id="marketSymbol">Finding symbol</div></div>
+ <div class="sub" id="updated">Waiting for live market data from Deriv public feed.</div>
+ <div class="controls"><button class="primary" id="connectBtn">Reconnect feed</button><select id="timeframe" aria-label="Analysis timeframe"><option value="60">1-minute analysis</option><option value="300">5-minute analysis</option></select></div>
+</section>
+
+<section class="card">
+ <div class="label">Current analysis</div>
+ <div class="signal wait" id="signal">WAIT</div>
+ <div class="sub" id="reason">Collecting candles. A signal will only appear after enough data is available.</div>
+ <div style="margin-top:16px"><canvas id="chart" width="700" height="180"></canvas></div>
+</section>
+
+<section class="grid">
+ <div class="metric"><div class="label">RSI (14)</div><strong id="rsi">—</strong></div>
+ <div class="metric"><div class="label">EMA (9)</div><strong id="ema9">—</strong></div>
+ <div class="metric"><div class="label">EMA (21)</div><strong id="ema21">—</strong></div>
+ <div class="metric"><div class="label">Trend</div><strong id="trend">—</strong></div>
+</section>
+
+<section class="card">
+ <div class="label">Signal details</div>
+ <div class="grid" style="margin-top:12px">
+  <div class="metric"><div class="label">Entry reference</div><strong id="entry">—</strong></div>
+  <div class="metric"><div class="label">Stop reference</div><strong id="stop">—</strong></div>
+  <div class="metric"><div class="label">Target 1 reference</div><strong id="target1">—</strong></div>
+  <div class="metric"><div class="label">Target 2 reference</div><strong id="target2">—</strong></div>
+ </div>
+ <p class="sub">These are educational chart levels calculated from recent candle ranges, not guaranteed execution prices or trade instructions. Confirm independently before making any decision.</p>
+</section>
+
+<section class="card">
+ <div class="row"><div class="label">Recent signal log</div><button id="clearHistory">Clear</button></div>
+ <div id="history" class="sub" style="margin-top:8px">No signals recorded yet.</div>
+</section>
+
+<section class="card">
+ <div class="label">How this prototype works</div>
+ <ul>
+  <li>Reads public Volatility 25 price data; no Deriv login or account token is requested.</li>
+  <li>Uses EMA 9/21 and RSI 14 as a basic trend/momentum filter.</li>
+  <li>Shows BUY, SELL or WAIT only when its simple conditions agree.</li>
+  <li>Never places trades, reads balances, or asks for a password.</li>
+ </ul>
+</section>
+<footer>Prototype for demo observation only. Signals are rule-based indicators, not predictions or a promise of profit. Synthetic indices can move unpredictably. Keep this page open while monitoring; mobile browsers may suspend background connections.</footer>
+</main>
+<script>
+(() => {
+ const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
+ let ws=null, symbol=null, prices=[], candles=[], lastSignal="", reconnectTimer=null;
+ const $ = id => document.getElementById(id);
+ const fmt = n => Number.isFinite(n) ? n.toFixed(2) : "—";
+ function setConnection(ok,msg){$("connection").textContent=msg;$("dot").style.background=ok?"#31d69a":"#f4c96b";}
+ function send(obj){if(ws && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify(obj));}
+ function connect(){
+   clearTimeout(reconnectTimer);
+   if(ws){try{ws.close()}catch(e){}}
+   setConnection(false,"Connecting…");
+   ws=new WebSocket(WS_URL);
+   ws.onopen=()=>{setConnection(true,"Connected");send({active_symbols:"brief",req_id:1});};
+   ws.onmessage=ev=>{
+     let d;try{d=JSON.parse(ev.data)}catch(e){return}
+     if(d.error){setConnection(false,d.error.message||"Feed error");return}
+     if(d.msg_type==="active_symbols" && Array.isArray(d.active_symbols)){
+       const found=d.active_symbols.find(x=>/volatility 25 index/i.test(x.display_name||"") && !/1s/i.test(x.display_name||""));
+       if(!found){setConnection(false,"Market symbol not found");return}
+       symbol=found.symbol;$("marketSymbol").textContent=symbol;
+       send({ticks_history:symbol,count:300,end:"latest",style:"candles",granularity:Number($("timeframe").value),req_id:2});
+       send({ticks:symbol,subscribe:1,req_id:3});
+     }
+     if(d.msg_type==="candles" && d.candles){
+       candles=d.candles.map(c=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));
+       drawAndAnalyse();
+     }
+     if(d.msg_type==="history" && d.history && d.history.prices){
+       prices=d.history.prices.map(Number);
+     }
+     if(d.msg_type==="tick" && d.tick){
+       const q=Number(d.tick.quote), t=Number(d.tick.epoch);
+       if(!Number.isFinite(q))return;
+       $("price").textContent=fmt(q);$("updated").textContent="Last update: "+new Date(t*1000).toLocaleTimeString();
+       addTickCandle(q,t);drawAndAnalyse();
+     }
+   };
+   ws.onerror=()=>setConnection(false,"Connection issue");
+   ws.onclose=()=>{setConnection(false,"Disconnected · retrying");reconnectTimer=setTimeout(connect,5000)};
+ }
+ function addTickCandle(price,epoch){
+   const seconds=Number($("timeframe").value), bucket=Math.floor(epoch/seconds)*seconds;
+   let c=candles[candles.length-1];
+   if(!c || c.epoch!==bucket){c={epoch:bucket,open:price,high:price,low:price,close:price};candles.push(c);if(candles.length>350)candles.shift()}
+   else{c.high=Math.max(c.high,price);c.low=Math.min(c.low,price);c.close=price}
+ }
+ function ema(values,period){
+   if(values.length<period)return NaN;
+   const k=2/(period+1);let v=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
+   for(let i=period;i<values.length;i++)v=values[i]*k+v*(1-k);
+   return v;
+ }
+ function rsi(values,period=14){
+   if(values.length<=period)return NaN;
+   let gains=0,losses=0;
+   for(let i=values.length-period;i<values.length;i++){const diff=values[i]-values[i-1];if(diff>0)gains+=diff;else losses-=diff}
+   if(losses===0)return 100;
+   const rs=(gains/period)/(losses/period);return 100-(100/(1+rs));
+ }
+ function drawAndAnalyse(){
+   if(candles.length<25)return;
+   const closes=candles.map(c=>c.close), e9=ema(closes,9),e21=ema(closes,21),rv=rsi(closes);
+   $("ema9").textContent=fmt(e9);$("ema21").textContent=fmt(e21);$("rsi").textContent=fmt(rv);
+   const bullish=e9>e21 && rv>=52 && rv<=70, bearish=e9<e21 && rv<=48 && rv>=30;
+   $("trend").textContent=e9>e21?"Bullish":e9<e21?"Bearish":"Sideways";
+   let sig="WAIT",why="No clear agreement between trend and momentum. Wait for a better setup.";
+   if(bullish){sig="BUY";why="EMA 9 is above EMA 21 and RSI is in the bullish filter range."}
+   else if(bearish){sig="SELL";why="EMA 9 is below EMA 21 and RSI is in the bearish filter range."}
+   $("signal").textContent=sig;$("signal").className="signal "+(sig==="BUY"?"buy":sig==="SELL"?"sell":"wait");$("reason").textContent=why;
+   const last=candles[candles.length-1], prior=candles.slice(-15,-1);
+   const recentLow=Math.min(...prior.map(c=>c.low)),recentHigh=Math.max(...prior.map(c=>c.high));
+   const range=Math.max(last.close*0.0005,(recentHigh-recentLow)*0.5);
+   $("entry").textContent=fmt(last.close);
+   $("stop").textContent=fmt(sig==="BUY"?last.close-range:sig==="SELL"?last.close+range:NaN);
+   $("target1").textContent=fmt(sig==="BUY"?last.close+range:sig==="SELL"?last.close-range:NaN);
+   $("target2").textContent=fmt(sig==="BUY"?last.close+range*1.5:sig==="SELL"?last.close-range*1.5:NaN);
+   if(sig!=="WAIT" && sig!==lastSignal){lastSignal=sig;addHistory(sig,last.close,why)}
+   drawChart(closes);
+ }
+ function addHistory(sig,price,why){
+   const box=$("history");if(box.textContent.includes("No signals"))box.textContent="";
+   const div=document.createElement("div");div.className="history-item";
+   const time=new Date().toLocaleTimeString();
+   div.textContent=time+" · "+sig+" · "+fmt(price)+" · "+why;box.prepend(div);
+ }
+ function drawChart(values){
+   const c=$("chart"),ctx=c.getContext("2d"),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
+   const arr=values.slice(-65);if(arr.length<2)return;
+   const min=Math.min(...arr),max=Math.max(...arr),span=max-min||1;
+   ctx.strokeStyle="#2b3c54";ctx.lineWidth=1;
+   for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}
+   ctx.strokeStyle="#49d9ae";ctx.lineWidth=2.5;ctx.beginPath();
+   arr.forEach((v,i)=>{const x=i/(arr.length-1)*w,y=h-8-(v-min)/span*(h-16);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke();
+ }
+ $("connectBtn").addEventListener("click",connect);
+ $("timeframe").addEventListener("change",()=>{candles=[];lastSignal="";if(symbol){send({ticks_history:symbol,count:300,end:"latest",style:"candles",granularity:Number($("timeframe").value),req_id:4})}});
+ $("clearHistory").addEventListener("click",()=>{$("history").textContent="No signals recorded yet.";lastSignal=""});
+ connect();
+})();
+</script>
+</body>
+</html>
